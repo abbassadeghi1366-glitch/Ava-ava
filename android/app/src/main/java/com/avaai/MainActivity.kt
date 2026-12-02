@@ -594,7 +594,7 @@ private fun AvaToolsPanel(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             AvaActionTile("تنظیمات", "وضعیت اتصال و تنظیمات", "⚙️", Modifier.weight(1f), onClick = onSettings)
-            AvaActionTile("جست‌وجوی اینترنت", "اتصال موتور جست‌وجو هنوز فعال نیست", "🌐", Modifier.weight(1f), enabled = false) { }
+            AvaActionTile("وضعیت اتصال‌ها", "بررسی سرور و سرویس‌ها", "🔗", Modifier.weight(1f), onClick = onSettings)
         }
         Surface(color = Color(0xFF332B1E), shape = RoundedCornerShape(14.dp)) {
             Text(
