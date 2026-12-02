@@ -12,7 +12,7 @@ const PORT = Number(process.env.PORT || 8787);
 const aiProvider = (process.env.AI_PROVIDER || "openai-compatible").toLowerCase();
 const aiBase = (process.env.AI_BASE_URL || (aiProvider === "openrouter"
   ? "https://openrouter.ai/api/v1"
-  : "https://api.openai.com/v1")).replace(/\\/$/, "");
+  : "https://api.openai.com/v1")).replace(/\/$/, "");
 const aiModel = process.env.AI_MODEL || (aiProvider === "openrouter" ? "openrouter/free" : "gpt-4o-mini");
 const maxHistoryMessages = Math.min(20, Math.max(0, Number(process.env.AI_MAX_HISTORY_MESSAGES || 12)));
 
@@ -20,7 +20,9 @@ app.get("/health", (_req, res) => res.json({
   ok: true,
   service: "ava-ai-backend",
   aiConfigured: Boolean(process.env.AI_API_KEY && process.env.AI_API_KEY !== "replace_me"),
-  aiProvider,\n  aiModel,\n  conversationHistory: "client-supplied, bounded",
+  aiProvider,
+  aiModel,
+  conversationHistory: "client-supplied, bounded",
   telegramConfigured: Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_BOT_TOKEN !== "replace_me"),
   instagramConfigured: Boolean(process.env.INSTAGRAM_ACCESS_TOKEN && process.env.INSTAGRAM_ACCESS_TOKEN !== "replace_me")
 }));
