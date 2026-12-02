@@ -3,6 +3,16 @@ name: Build Ava Android APK with 3D wardrobe
 on:
   workflow_dispatch:
   push:
+    branches:
+      - feature/ava-personal-assistant-menu-v2
+    paths:
+      - 'android/**'
+      - 'tools/generate_ava_wardrobe.py'
+      - '.github/workflows/android.yml'
+      - 'woman-base-character.glb'
+  pull_request:
+    branches:
+      - feature/ava-wardrobe-generation
     paths:
       - 'android/**'
       - 'tools/generate_ava_wardrobe.py'
@@ -47,7 +57,7 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Build debug APK
-        run: gradle --no-daemon -Dandroid.useAndroidX=true -p android assembleDebug
+        run: gradle --no-daemon -Dandroid.useAndroidX=true -p android :app:assembleDebug
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
