@@ -9,13 +9,18 @@ app.use(cors());
 app.use(express.json({ limit: "1mb", verify: (req, _res, buf) => { req.rawBody = Buffer.from(buf); } }));
 
 const PORT = Number(process.env.PORT || 8787);
-const aiBase = (process.env.AI_BASE_URL || "https://api.openai.com/v1").replace(/\/$/, "");
+const aiProvider = (process.env.AI_PROVIDER || "openai-compatible").toLowerCase();
+const aiBase = (process.env.AI_BASE_URL || (aiProvider === "openrouter"
+  ? "https://openrouter.ai/api/v1"
+  : "https://api.openai.com/v1")).replace(/\\/$/, "");
+const aiModel = process.env.AI_MODEL || (aiProvider === "openrouter" ? "openrouter/free" : "gpt-4o-mini");
+const maxHistoryMessages = Math.min(20, Math.max(0, Number(process.env.AI_MAX_HISTORY_MESSAGES || 12)));
 
 app.get("/health", (_req, res) => res.json({
   ok: true,
   service: "ava-ai-backend",
   aiConfigured: Boolean(process.env.AI_API_KEY && process.env.AI_API_KEY !== "replace_me"),
-  aiModel: process.env.AI_MODEL || "gpt-4o-mini",
+  aiProvider,\n  aiModel,\n  conversationHistory: "client-supplied, bounded",
   telegramConfigured: Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_BOT_TOKEN !== "replace_me"),
   instagramConfigured: Boolean(process.env.INSTAGRAM_ACCESS_TOKEN && process.env.INSTAGRAM_ACCESS_TOKEN !== "replace_me")
 }));
@@ -45,7 +50,7 @@ async function callAI(messages) {
       "Content-Type": "application/json"
     },
     body: JSON.stringify({
-      model: process.env.AI_MODEL || "gpt-4o-mini",
+      model: aiModel,
       messages,
       temperature: 0.7
     }),
@@ -74,11 +79,22 @@ async function callAI(messages) {
 app.post("/api/assistant", async (req, res, next) => {
   try {
     const message = requireString(req.body?.message, "message", 8000);
+    const suppliedHistory = Array.isArray(req.body?.history) ? req.body.history : [];
+    if (suppliedHistory.length > 20) {
+      return res.status(400).json({ error: "تاریخچه گفت‌وگو بیش از حد طولانی است." });
+    }
+    const history = suppliedHistory.slice(-maxHistoryMessages).flatMap((item) => {
+      if (!item || !["user", "assistant"].includes(item.role) || typeof item.content !== "string") return [];
+      const content = item.content.trim();
+      if (!content || content.length > 8000) return [];
+      return [{ role: item.role, content }];
+    });
     const answer = await callAI([
-      { role: "system", content: "تو آوا هستی؛ دستیار فارسی‌زبان، دوستانه و دقیق. پاسخ را به فارسی روان بده. اگر چیزی را نمی‌دانی، شفاف بگو. بدون اجازه کاربر ادعا نکن که پیام ارسال کرده‌ای یا عملی انجام داده‌ای." },
+      { role: "system", content: "تو آوا هستی؛ دستیار فارسی‌زبان، دوستانه و دقیق. پاسخ را به فارسی روان بده. از تاریخچه فقط برای حفظ پیوستگی مکالمه استفاده کن. اگر چیزی را نمی‌دانی، شفاف بگو. بدون اجازه کاربر ادعا نکن که پیام ارسال کرده‌ای یا عملی انجام داده‌ای." },
+      ...history,
       { role: "user", content: message }
     ]);
-    res.json({ answer });
+    res.json({ answer, historyMessages: history.length, provider: aiProvider, model: aiModel });
   } catch (e) { next(e); }
 });
 
