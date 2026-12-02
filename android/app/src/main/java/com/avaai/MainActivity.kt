@@ -441,11 +441,12 @@ fun AvaScreen(onSpeak: (String) -> Unit, onListenResult: (String) -> Unit) {
                         onAsk = { prompt -> input = prompt; selectedTab = "chat" },
                         onTasks = { selectedTab = "tasks" },
                         onMessages = { selectedTab = "messages" },
-                        onNotes = { selectedTab = "notes" }
+                        onNotes = { selectedTab = "notes" },
+                        onSettings = { selectedTab = "settings" }
                     )
                     "tasks" -> AvaTasksPanel(
                         tasks = tasks,
-                        completedTasks = completedTasks,
+                        completedTasks = completedTasks.toSet(),
                         taskInput = taskInput,
                         onTaskInputChange = { taskInput = it },
                         onAdd = {
@@ -569,7 +570,8 @@ private fun AvaToolsPanel(
     onAsk: (String) -> Unit,
     onTasks: () -> Unit,
     onMessages: () -> Unit,
-    onNotes: () -> Unit
+    onNotes: () -> Unit,
+    onSettings: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("امکانات دستیار شخصی", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
@@ -588,6 +590,10 @@ private fun AvaToolsPanel(
             AvaActionTile("گزارش روزانه", "مرور کارها با کمک آوا", "📊", Modifier.weight(1f)) {
                 onAsk("کمکم کن گزارش روزانه تهیه کنم. از من بپرس امروز چه کارهایی انجام داده‌ام و چه چیزهایی باقی مانده است.")
             }
+            AvaActionTile("جست‌وجوی اینترنت", "اتصال موتور جست‌وجو هنوز فعال نیست", "🌐", Modifier.weight(1f), enabled = false) { }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            AvaActionTile("تنظیمات", "وضعیت اتصال و تنظیمات", "⚙️", Modifier.weight(1f), onClick = onSettings)
             AvaActionTile("جست‌وجوی اینترنت", "اتصال موتور جست‌وجو هنوز فعال نیست", "🌐", Modifier.weight(1f), enabled = false) { }
         }
         Surface(color = Color(0xFF332B1E), shape = RoundedCornerShape(14.dp)) {
