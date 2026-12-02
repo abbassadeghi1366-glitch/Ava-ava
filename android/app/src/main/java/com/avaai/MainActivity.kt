@@ -14,6 +14,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -109,6 +110,26 @@ fun AvaScreen(onSpeak: (String) -> Unit, onListenResult: (String) -> Unit) {
     var outfitStyle by remember { mutableStateOf("لباس شب") }
     var avatarExpanded by remember { mutableStateOf(false) }
     var touchMessage by remember { mutableStateOf("برای تعامل با آوا یکی از دکمه‌ها را انتخاب کن.") }
+    var selectedTab by remember { mutableStateOf("home") }
+    val preferences = remember { context.getSharedPreferences("ava_personal_data", android.content.Context.MODE_PRIVATE) }
+    val tasks = remember {
+        mutableStateListOf<String>().apply {
+            addAll(preferences.getStringSet("ava_tasks", null)?.toList() ?: listOf("بررسی پیام‌های مهم", "برنامه‌ریزی امروز"))
+        }
+    }
+    val completedTasks = remember {
+        mutableStateListOf<String>().apply {
+            addAll(preferences.getStringSet("ava_completed_tasks", emptySet())?.toList() ?: emptyList())
+        }
+    }
+    var taskInput by remember { mutableStateOf("") }
+    var notes by remember { mutableStateOf(preferences.getString("ava_notes", "") ?: "") }
+    fun saveTasks() {
+        preferences.edit()
+            .putStringSet("ava_tasks", tasks.toSet())
+            .putStringSet("ava_completed_tasks", completedTasks.toSet())
+            .apply()
+    }
     val lines = remember { mutableStateListOf(ChatLine(false, "سلام! من آوا هستم. می‌توانم به پرسش‌ها پاسخ بدهم و برای پیام‌ها پیش‌نویس بسازم.")) }
 
     LaunchedEffect(Unit) {
@@ -155,8 +176,31 @@ fun AvaScreen(onSpeak: (String) -> Unit, onListenResult: (String) -> Unit) {
         primary = Color(0xFFC5A6FF), secondary = Color(0xFF8BE9FD),
         background = Color(0xFF100D1A), surface = Color(0xFF211A30)
     )) {
-        Scaffold(containerColor = Color(0xFF100D1A)) { padding ->
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Scaffold(
+            containerColor = Color(0xFF100D1A),
+            bottomBar = {
+                NavigationBar(containerColor = Color(0xFF211A30)) {
+                    listOf(
+                        Triple("home", "خانه", "🏠"),
+                        Triple("chat", "گفت‌وگو", "💬"),
+                        Triple("tools", "امکانات", "✨"),
+                        Triple("messages", "پیام‌ها", "✉️"),
+                        Triple("tasks", "کارها", "✓")
+                    ).forEach { item ->
+                        NavigationBarItem(
+                            selected = selectedTab == item.first,
+                            onClick = { selectedTab = item.first },
+                            icon = { Text(item.third) },
+                            label = { Text(item.second) }
+                        )
+                    }
+                }
+            }
+        ) { padding ->
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(
                         Modifier.size(72.dp).background(Brush.linearGradient(listOf(Color(0xFF7C4DFF), Color(0xFF00BCD4))), CircleShape),
@@ -178,6 +222,9 @@ fun AvaScreen(onSpeak: (String) -> Unit, onListenResult: (String) -> Unit) {
                     }
                 }
 
+
+                when (selectedTab) {
+                    "home" -> {
                 // Real GLB avatar viewport. Animation clips are selected from the embedded GLB tracks.
                 Surface(
                     shape = RoundedCornerShape(22.dp),
@@ -281,6 +328,15 @@ fun AvaScreen(onSpeak: (String) -> Unit, onListenResult: (String) -> Unit) {
                     }
                 }
 
+
+                        AvaHomeActions(
+                            onChat = { selectedTab = "chat" },
+                            onTools = { selectedTab = "tools" },
+                            onMessages = { selectedTab = "messages" },
+                            onTasks = { selectedTab = "tasks" }
+                        )
+                    }
+                    "chat" -> {
                 Surface(shape = RoundedCornerShape(22.dp), color = Color(0xFF211A30), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("گفت‌وگو با آوا", fontWeight = FontWeight.SemiBold, color = Color.White)
@@ -319,6 +375,9 @@ fun AvaScreen(onSpeak: (String) -> Unit, onListenResult: (String) -> Unit) {
                     }
                 }
 
+
+                    }
+                    "messages" -> {
                 Surface(shape = RoundedCornerShape(22.dp), color = Color(0xFF211A30), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("پاسخ پیشنهادی پیام", fontWeight = FontWeight.SemiBold, color = Color.White)
@@ -376,6 +435,47 @@ fun AvaScreen(onSpeak: (String) -> Unit, onListenResult: (String) -> Unit) {
                         ) { Text("تأیید و ارسال پیام") }
                     }
                 }
+
+                    }
+                    "tools" -> AvaToolsPanel(
+                        onAsk = { prompt -> input = prompt; selectedTab = "chat" },
+                        onTasks = { selectedTab = "tasks" },
+                        onMessages = { selectedTab = "messages" },
+                        onNotes = { selectedTab = "notes" },
+                        onSettings = { selectedTab = "settings" }
+                    )
+                    "tasks" -> AvaTasksPanel(
+                        tasks = tasks,
+                        completedTasks = completedTasks.toSet(),
+                        taskInput = taskInput,
+                        onTaskInputChange = { taskInput = it },
+                        onAdd = {
+                            val value = taskInput.trim()
+                            if (value.isNotEmpty()) {
+                                tasks.add(value)
+                                taskInput = ""
+                                saveTasks()
+                            }
+                        },
+                        onToggle = { task ->
+                            if (completedTasks.contains(task)) completedTasks.remove(task) else completedTasks.add(task)
+                            saveTasks()
+                        },
+                        onDelete = { task ->
+                            tasks.remove(task)
+                            completedTasks.remove(task)
+                            saveTasks()
+                        }
+                    )
+                    "notes" -> AvaNotesPanel(
+                        notes = notes,
+                        onNotesChange = {
+                            notes = it
+                            preferences.edit().putString("ava_notes", it).apply()
+                        }
+                    )
+                    "settings" -> AvaSettingsPanel(serviceOnline = serviceOnline)
+                }
                 Text("امنیت: کلیدهای API فقط روی سرور نگهداری شوند. ارسال همیشه نیازمند تأیید توست.", color = Color(0xFF9C91AE), fontSize = 11.sp)
             }
         }
@@ -418,5 +518,159 @@ private fun Ava3DAvatar(
                 animationSpeed = 1.0f
             )
         }
+    }
+}
+
+
+@Composable
+private fun AvaActionTile(
+    title: String,
+    subtitle: String,
+    emoji: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = modifier.clickable(enabled = enabled, onClick = onClick),
+        color = if (enabled) Color(0xFF29213A) else Color(0xFF211D29),
+        shape = RoundedCornerShape(18.dp),
+        tonalElevation = 2.dp
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(emoji, fontSize = 25.sp)
+            Text(title, color = if (enabled) Color.White else Color(0xFF9B93A7), fontWeight = FontWeight.SemiBold)
+            Text(subtitle, color = Color(0xFFBDB2D0), fontSize = 11.sp)
+        }
+    }
+}
+
+@Composable
+private fun AvaHomeActions(
+    onChat: () -> Unit,
+    onTools: () -> Unit,
+    onMessages: () -> Unit,
+    onTasks: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("چه کاری برات انجام بدم؟", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            AvaActionTile("صحبت با آوا", "درخواستت را بگو", "🎙", Modifier.weight(1f), onClick = onChat)
+            AvaActionTile("امکانات", "ابزارهای دستیار", "✨", Modifier.weight(1f), onClick = onTools)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            AvaActionTile("پیام‌ها", "پیش‌نویس و ارسال با تأیید", "✉️", Modifier.weight(1f), onClick = onMessages)
+            AvaActionTile("کارهای من", "فهرست کارهای روزانه", "✓", Modifier.weight(1f), onClick = onTasks)
+        }
+    }
+}
+
+@Composable
+private fun AvaToolsPanel(
+    onAsk: (String) -> Unit,
+    onTasks: () -> Unit,
+    onMessages: () -> Unit,
+    onNotes: () -> Unit,
+    onSettings: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("امکانات دستیار شخصی", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text("کارهای روزانه، پیام‌ها و یادداشت‌ها را از اینجا مدیریت کن.", color = Color(0xFFBDB2D0), fontSize = 12.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            AvaActionTile("برنامه‌ریزی روزانه", "ساخت برنامه با کمک هوش مصنوعی", "🗓", Modifier.weight(1f)) {
+                onAsk("برای امروز یک برنامه روزانه واقع‌بینانه و اولویت‌بندی‌شده برایم تنظیم کن. ابتدا از من درباره کارهای مهم سؤال کن.")
+            }
+            AvaActionTile("کارها و یادآوری‌ها", "فهرست محلی کارها روی گوشی", "📌", Modifier.weight(1f), onClick = onTasks)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            AvaActionTile("مدیریت پیام‌ها", "پیش‌نویس و ارسال با تأیید من", "✉️", Modifier.weight(1f), onClick = onMessages)
+            AvaActionTile("یادداشت‌ها", "ذخیره یادداشت روی گوشی", "📝", Modifier.weight(1f), onClick = onNotes)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            AvaActionTile("گزارش روزانه", "مرور کارها با کمک آوا", "📊", Modifier.weight(1f)) {
+                onAsk("کمکم کن گزارش روزانه تهیه کنم. از من بپرس امروز چه کارهایی انجام داده‌ام و چه چیزهایی باقی مانده است.")
+            }
+            AvaActionTile("جست‌وجوی اینترنت", "اتصال موتور جست‌وجو هنوز فعال نیست", "🌐", Modifier.weight(1f), enabled = false) { }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            AvaActionTile("تنظیمات", "وضعیت اتصال و تنظیمات", "⚙️", Modifier.weight(1f), onClick = onSettings)
+            AvaActionTile("وضعیت اتصال‌ها", "بررسی سرور و سرویس‌ها", "🔗", Modifier.weight(1f), onClick = onSettings)
+        }
+        Surface(color = Color(0xFF332B1E), shape = RoundedCornerShape(14.dp)) {
+            Text(
+                "شفافیت قابلیت‌ها: فهرست کارها و یادداشت‌ها روی همین گوشی ذخیره می‌شوند. جست‌وجوی زنده اینترنت و اعلان زمان‌بندی‌شده هنوز به سرویس جداگانه نیاز دارند.",
+                Modifier.padding(12.dp), color = Color(0xFFFFD89A), fontSize = 12.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun AvaTasksPanel(
+    tasks: List<String>,
+    completedTasks: Set<String>,
+    taskInput: String,
+    onTaskInputChange: (String) -> Unit,
+    onAdd: () -> Unit,
+    onToggle: (String) -> Unit,
+    onDelete: (String) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("کارهای من", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text("این فهرست به‌صورت محلی روی گوشی ذخیره می‌شود.", color = Color(0xFFBDB2D0), fontSize = 12.sp)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = taskInput,
+                onValueChange = onTaskInputChange,
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                label = { Text("کار جدید") }
+            )
+            Button(onClick = onAdd, enabled = taskInput.isNotBlank()) { Text("افزودن") }
+        }
+        if (tasks.isEmpty()) {
+            Text("هنوز کاری ثبت نکرده‌ای.", color = Color(0xFFBDB2D0))
+        }
+        tasks.forEach { task ->
+            Surface(color = Color(0xFF29213A), shape = RoundedCornerShape(14.dp)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = task in completedTasks, onCheckedChange = { onToggle(task) })
+                    Text(task, color = if (task in completedTasks) Color(0xFF9B93A7) else Color.White, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { onDelete(task) }) { Text("حذف", color = Color(0xFFFFA6A6)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AvaNotesPanel(notes: String, onNotesChange: (String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("یادداشت‌های من", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text("یادداشت‌ها به‌صورت محلی روی گوشی ذخیره می‌شوند.", color = Color(0xFFBDB2D0), fontSize = 12.sp)
+        OutlinedTextField(
+            value = notes,
+            onValueChange = onNotesChange,
+            modifier = Modifier.fillMaxWidth(),
+            minLines = 10,
+            placeholder = { Text("ایده‌ها، قرارها و نکته‌های مهمت را اینجا بنویس…") }
+        )
+    }
+}
+
+@Composable
+private fun AvaSettingsPanel(serviceOnline: Boolean) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("تنظیمات آوا", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Surface(color = Color(0xFF29213A), shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("وضعیت سرور", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text(if (serviceOnline) "متصل" else "آفلاین یا پاسخ‌گو نیست", color = if (serviceOnline) Color(0xFF7BE0B1) else Color(0xFFFFC49B))
+                Text("زبان: فارسی", color = Color(0xFFBDB2D0))
+                Text("صدا: خروجی گفتار فارسی دستگاه", color = Color(0xFFBDB2D0))
+                Text("ارسال پیام: فقط پس از تأیید نهایی تو", color = Color(0xFFBDB2D0))
+            }
+        }
+        Text("برای فعال‌شدن جست‌وجوی زنده، تقویم و اعلان‌های زمان‌بندی‌شده باید اتصال امن و مجوزهای مربوطه به سرور و اندروید اضافه شوند.", color = Color(0xFFFFD89A), fontSize = 12.sp)
     }
 }
