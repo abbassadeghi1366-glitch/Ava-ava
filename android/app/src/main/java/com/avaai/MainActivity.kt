@@ -50,6 +50,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -130,7 +131,36 @@ fun AvaScreen(onSpeak: (String) -> Unit, onListenResult: (String) -> Unit) {
             .putStringSet("ava_completed_tasks", completedTasks.toSet())
             .apply()
     }
-    val lines = remember { mutableStateListOf(ChatLine(false, "سلام! من آوا هستم. می‌توانم به پرسش‌ها پاسخ بدهم و برای پیام‌ها پیش‌نویس بسازم.")) }
+    val lines = remember {
+        mutableStateListOf<ChatLine>().apply {
+            add(ChatLine(false, "سلام! من آوا هستم. می‌توانم به پرسش‌ها پاسخ بدهم و برای پیام‌ها پیش‌نویس بسازم."))
+            val saved = preferences.getString("ava_chat_history", null)
+            if (!saved.isNullOrBlank()) {
+                runCatching {
+                    val history = JSONArray(saved)
+                    for (index in 0 until history.length()) {
+                        val item = history.optJSONObject(index) ?: continue
+                        val role = item.optString("role")
+                        val text = item.optString("content")
+                        if ((role == "user" || role == "assistant") && text.isNotBlank()) {
+                            add(ChatLine(role == "user", text))
+                        }
+                    }
+                }
+            }
+        }
+    }
+    fun saveConversation() {
+        val history = JSONArray()
+        lines.drop(1).takeLast(40).forEach { line ->
+            history.put(
+                JSONObject()
+                    .put("role", if (line.fromUser) "user" else "assistant")
+                    .put("content", line.text)
+            )
+        }
+        preferences.edit().putString("ava_chat_history", history.toString()).apply()
+    }
 
     LaunchedEffect(Unit) {
         serviceOnline = withContext(Dispatchers.IO) {
@@ -361,12 +391,25 @@ fun AvaScreen(onSpeak: (String) -> Unit, onListenResult: (String) -> Unit) {
                             OutlinedButton(onClick = { listen() }, modifier = Modifier.weight(1f)) { Text("🎙 صحبت") }
                             Button(enabled = !busy && input.isNotBlank(), onClick = {
                                 val message = input.trim()
-                                lines.add(ChatLine(true, message)); input = ""; busy = true; status = "آوا در حال فکر کردن است…"
+                                lines.add(ChatLine(true, message))
+                                saveConversation()
+                                input = ""; busy = true; status = "آوا در حال فکر کردن است…"
+                                val history = JSONArray()
+                                lines.drop(1).dropLast(1).takeLast(12).forEach { line ->
+                                    history.put(
+                                        JSONObject()
+                                            .put("role", if (line.fromUser) "user" else "assistant")
+                                            .put("content", line.text)
+                                    )
+                                }
                                 scope.launch {
                                     try {
-                                        val result = post("/api/assistant", JSONObject().put("message", message))
+                                        val requestBody = JSONObject().put("message", message).put("history", history)
+                                        val result = post("/api/assistant", requestBody)
                                         val answer = result.optString("answer", "پاسخی دریافت نشد.")
-                                        lines.add(ChatLine(false, answer)); status = "پاسخ آماده است"; onSpeak(answer)
+                                        lines.add(ChatLine(false, answer))
+                                        saveConversation()
+                                        status = "پاسخ آماده است"; onSpeak(answer)
                                     } catch (e: Exception) { status = e.message ?: "اتصال به سرور ناموفق بود." }
                                     finally { busy = false }
                                 }

@@ -1,0 +1,28 @@
+name: Validate Ava backend
+
+on:
+  push:
+    branches:
+      - feature/ava-free-ai-core-v1
+    paths:
+      - 'server.js'
+      - 'package.json'
+      - '.github/workflows/backend-check.yml'
+  pull_request:
+    branches:
+      - feature/ava-personal-assistant-menu-v2
+    paths:
+      - 'server.js'
+      - 'package.json'
+      - '.github/workflows/backend-check.yml'
+
+jobs:
+  backend-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm install
+      - run: npm run check

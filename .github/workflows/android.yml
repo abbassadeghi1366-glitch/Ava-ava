@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - feature/ava-personal-assistant-menu-v2
+      - feature/ava-free-ai-core-v1
     paths:
       - 'android/**'
       - 'tools/generate_ava_wardrobe.py'
@@ -13,6 +14,7 @@ on:
   pull_request:
     branches:
       - feature/ava-wardrobe-generation
+      - feature/ava-personal-assistant-menu-v2
     paths:
       - 'android/**'
       - 'tools/generate_ava_wardrobe.py'
