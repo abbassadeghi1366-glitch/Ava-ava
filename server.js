@@ -49,7 +49,11 @@ async function callAI(messages) {
     method: "POST",
     headers: {
       "Authorization": `Bearer ${process.env.AI_API_KEY}`,
-      "Content-Type": "application/json"
+      "Content-Type": "application/json",
+      ...(aiProvider === "openrouter" ? {
+        "HTTP-Referer": process.env.APP_PUBLIC_URL || "https://github.com/abbassadeghi1366-glitch/Ava-ava",
+        "X-Title": "Ava Persian Assistant"
+      } : {})
     },
     body: JSON.stringify({
       model: aiModel,
