@@ -2,8 +2,8 @@ const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
 
 const DEFAULTS = Object.freeze({
-  chatModel: "qwen/qwen3-32b",
-  reasoningModel: "openai/gpt-oss-120b",
+  chatModel: "qwen/qwen3.8-27b",
+  reasoningModel: "qwen/qwen3.8-27b",
   fallbackModel: "openrouter/free",
   timeoutMs: 25000
 });
