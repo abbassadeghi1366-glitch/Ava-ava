@@ -10,9 +10,16 @@ app.use(cors());
 app.use(express.json({ limit: "1mb", verify: (req, _res, buf) => { req.rawBody = Buffer.from(buf); } }));
 
 const PORT = Number(process.env.PORT || 8787);
-const aiBase = (process.env.AI_BASE_URL || "https://api.openai.com/v1").replace(/\/$/, "");
 
-app.get("/health", (_req, res) => res.json({ ok: true, service: "ava-ai-backend" }));
+app.get("/health", (_req, res) => res.json({
+  ok: true,
+  service: "ava-ai-backend",
+  aiMode: "free",
+  configuredProviders: [
+    ...(process.env.GROQ_API_KEY ? ["groq"] : []),
+    ...(process.env.OPENROUTER_API_KEY ? ["openrouter"] : [])
+  ]
+}));
 
 function requireString(value, name, max = 5000) {
   if (typeof value !== "string" || !value.trim()) {
