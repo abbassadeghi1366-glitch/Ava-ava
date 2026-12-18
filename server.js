@@ -2,6 +2,7 @@ import express from "express";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import cors from "cors";
 import dotenv from "dotenv";
+import { generateAnswer } from "./ai/provider.js";
 
 dotenv.config();
 const app = express();
@@ -28,27 +29,10 @@ function requireString(value, name, max = 5000) {
 }
 
 async function callAI(messages) {
-  if (!process.env.AI_API_KEY || process.env.AI_API_KEY === "replace_me") {
-    return "برای فعال شدن پاسخ هوشمند، AI_API_KEY را در فایل .env سرور تنظیم کن.";
-  }
-  const response = await fetch(`${aiBase}/chat/completions`, {
-    method: "POST",
-    headers: {
-      "Authorization": `Bearer ${process.env.AI_API_KEY}`,
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify({
-      model: process.env.AI_MODEL || "gpt-4o-mini",
-      messages,
-      temperature: 0.7
-    })
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    console.error("AI provider error:", response.status, data);
-    throw new Error("سرویس هوش مصنوعی پاسخ نداد؛ تنظیمات API را بررسی کن.");
-  }
-  return data.choices?.[0]?.message?.content?.trim() || "پاسخی دریافت نشد.";
+  const system = messages.find((item) => item.role === "system")?.content || "";
+  const user = messages.filter((item) => item.role === "user").map((item) => item.content).join("\n\n");
+  const result = await generateAnswer(user, system);
+  return result.answer;
 }
 
 app.post("/api/assistant", async (req, res, next) => {
