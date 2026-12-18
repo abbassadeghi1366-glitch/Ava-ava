@@ -1,0 +1,33 @@
+name: Backend checks
+
+on:
+  push:
+    paths:
+      - 'server.js'
+      - 'ai/**'
+      - 'tests/**'
+      - 'package.json'
+      - '.github/workflows/backend.yml'
+  pull_request:
+    paths:
+      - 'server.js'
+      - 'ai/**'
+      - 'tests/**'
+      - 'package.json'
+      - '.github/workflows/backend.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm install
+      - run: npm test
+      - run: node --check server.js && node --check ai/provider.js
