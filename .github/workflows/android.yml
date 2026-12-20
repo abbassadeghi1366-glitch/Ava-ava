@@ -6,6 +6,7 @@ on:
     branches:
       - fix/android-gradle-build
       - feature/ava-v2
+      - feature/ava-four-modules
     paths:
       - 'android/**'
       - '.github/workflows/android.yml'
