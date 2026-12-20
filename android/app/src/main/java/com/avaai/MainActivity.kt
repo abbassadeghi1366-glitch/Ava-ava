@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -47,12 +48,32 @@ private val jsonType = "application/json; charset=utf-8".toMediaType()
 
 class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var tts: TextToSpeech? = null
+    private var speechFinished: (() -> Unit)? = null
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         tts = TextToSpeech(this, this)
+        tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) = Unit
+            override fun onDone(utteranceId: String?) {
+                runOnUiThread {
+                    speechFinished?.invoke()
+                    speechFinished = null
+                }
+            }
+            @Deprecated("Deprecated in Android")
+            override fun onError(utteranceId: String?) {
+                runOnUiThread {
+                    speechFinished?.invoke()
+                    speechFinished = null
+                }
+            }
+        })
         setContent {
             AvaHome(
-                speak = { tts?.speak(it, TextToSpeech.QUEUE_FLUSH, null, "ava_reply") }
+                speak = { text, onFinished ->
+                    speechFinished = onFinished
+                    tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "ava_reply")
+                }
             )
         }
     }
@@ -71,7 +92,7 @@ private data class LaunchableApp(val label: String, val intent: Intent)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AvaHome(speak: (String) -> Unit) {
+private fun AvaHome(speak: (String, (() -> Unit)?) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var avatarUiState by remember { mutableStateOf(AvatarState()) }
@@ -80,8 +101,7 @@ private fun AvaHome(speak: (String) -> Unit) {
     val speechOutput = remember(speak) {
         object : SpeechOutput {
             override fun speak(text: String, onFinished: (() -> Unit)?) {
-                speak(text)
-                onFinished?.invoke()
+                speak(text, onFinished)
             }
             override fun stopSpeaking() = Unit
         }
