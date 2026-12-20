@@ -33,6 +33,14 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.util.Locale
+import com.avaai.avatar.AvatarExpression
+import com.avaai.avatar.AvatarManager
+import com.avaai.avatar.AvatarState
+import com.avaai.brain.BackendAiGateway
+import com.avaai.brain.BrainManager
+import com.avaai.brain.InMemoryConversationMemory
+import com.avaai.core.AvaCoordinator
+import com.avaai.voice.SpeechOutput
 
 private val http = OkHttpClient()
 private val jsonType = "application/json; charset=utf-8".toMediaType()
@@ -66,6 +74,21 @@ private data class LaunchableApp(val label: String, val intent: Intent)
 private fun AvaHome(speak: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var avatarUiState by remember { mutableStateOf(AvatarState()) }
+    val avatarManager = remember { AvatarManager { avatarUiState = it } }
+    val brain = remember { BrainManager(BackendAiGateway(), InMemoryConversationMemory()) }
+    val speechOutput = remember(speak) {
+        object : SpeechOutput {
+            override fun speak(text: String, onFinished: (() -> Unit)?) {
+                speak(text)
+                onFinished?.invoke()
+            }
+            override fun stopSpeaking() = Unit
+        }
+    }
+    val coordinator = remember(brain, avatarManager, speechOutput) {
+        AvaCoordinator(brain, avatarManager, speechOutput)
+    }
     var chatOpen by remember { mutableStateOf(false) }
     var appsOpen by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf("") }
@@ -83,19 +106,6 @@ private fun AvaHome(speak: (String) -> Unit) {
     val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
         if (!spoken.isNullOrBlank()) input = spoken
-    }
-
-    suspend fun callAssistant(text: String): String = withContext(Dispatchers.IO) {
-        val request = Request.Builder()
-            .url(BuildConfig.BASE_URL.trimEnd('/') + "/api/assistant")
-            .post(JSONObject().put("message", text).toString().toRequestBody(jsonType))
-            .build()
-        http.newCall(request).execute().use { response ->
-            val body = response.body?.string().orEmpty()
-            val json = try { JSONObject(body) } catch (_: Exception) { JSONObject().put("error", body) }
-            if (!response.isSuccessful) throw IllegalStateException(json.optString("error", "خطای سرور"))
-            json.optString("answer", "پاسخی دریافت نشد.")
-        }
     }
 
     LaunchedEffect(Unit) {
@@ -132,7 +142,17 @@ private fun AvaHome(speak: (String) -> Unit) {
                         ) {
                             Ava3DAvatar(Modifier.fillMaxSize())
                         }
-                        Text("سلام، من آوا هستم", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            when (avatarUiState.expression) {
+                                AvatarExpression.THINKING -> "دارم فکر می‌کنم…"
+                                AvatarExpression.SPEAKING -> "در حال صحبت با تو هستم"
+                                AvatarExpression.LISTENING -> "دارم گوش می‌دهم"
+                                AvatarExpression.HAPPY -> "خوشحالم که اینجایی"
+                                AvatarExpression.CONCERNED -> "مشکلی پیش آمد"
+                                AvatarExpression.NEUTRAL -> "سلام، من آوا هستم"
+                            },
+                            color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.SemiBold
+                        )
                         Text(connection, color = if (connection == "سرور متصل است") Color(0xFF78D9A8) else Color(0xFFFFC978), fontSize = 12.sp)
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -180,9 +200,8 @@ private fun AvaHome(speak: (String) -> Unit) {
                         busy = true
                         scope.launch {
                             try {
-                                val answer = callAssistant(prompt)
+                                val answer = coordinator.respond(prompt)
                                 messages.add(Message(false, answer))
-                                speak(answer)
                             } catch (e: Exception) {
                                 messages.add(Message(false, e.message ?: "اتصال ناموفق بود."))
                             } finally { busy = false }
